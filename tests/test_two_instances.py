@@ -1,4 +1,3 @@
-
 import asyncio
 import os
 import jwt
@@ -7,9 +6,8 @@ import pytest
 
 from app.rate_limiter.redis_client import redis_client
 
-
-API_1 = "http://127.0.0.1:8000"
-API_2 = "http://127.0.0.1:8001"
+API_1 = "http://api1:8000"
+API_2 = "http://api2:8000"
 
 
 @pytest.mark.asyncio
@@ -37,10 +35,11 @@ async def test_rate_limit_shared_between_instances():
     )
     user_id = int(payload["sub"])
 
-    # Reset the user's Redis bucket
-    redis_client.delete(f"rate_limit:user:{user_id}")
+    # Reset the shared Redis bucket
+    redis_key = f"rate_limit:user:{user_id}"
+    redis_client.delete(redis_key)
 
-    # Send requests across both API instances
+    # Send 100 simultaneous requests across both API instances
     async def send_request(index):
         base_url = API_1 if index % 2 == 0 else API_2
 
@@ -54,27 +53,20 @@ async def test_rate_limit_shared_between_instances():
         *[send_request(i) for i in range(100)]
     )
 
-    successful = sum(
-        response.status_code == 200 for response in responses
-    )
-
+    successful = sum(r.status_code == 200 for r in responses)
     rejected_responses = [
-        response for response in responses
-        if response.status_code == 429
+        r for r in responses if r.status_code == 429
     ]
-
     rejected = len(rejected_responses)
 
     print(f"\nSuccessful requests: {successful}")
     print(f"Rate-limited requests: {rejected}")
 
-    # Verify request limit
     assert successful == 20
     assert rejected == 80
 
-    # Verify HTTP 429 and Retry-After
     for response in rejected_responses:
         assert "Retry-After" in response.headers
         assert int(response.headers["Retry-After"]) >= 1
 
-    print("HTTP 429 and Retry-After verified.")
+    redis_client.delete(redis_key)

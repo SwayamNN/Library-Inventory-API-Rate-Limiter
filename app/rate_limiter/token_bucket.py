@@ -51,13 +51,7 @@ return {allowed, retry_after, tokens}
 """
 
 
-def consume_token(
-    user_id: int,
-    capacity: int = 20,
-    refill_rate: float = 1 / 3
-):
-    key = f"rate_limit:user:{user_id}"
-
+def _consume_bucket(key: str, capacity: int, refill_rate: float):
     result = redis_client.eval(
         TOKEN_BUCKET_SCRIPT,
         1,
@@ -71,3 +65,30 @@ def consume_token(
         "retry_after": int(result[1]),
         "remaining_tokens": float(result[2])
     }
+
+
+# Authenticated users: 20 requests, refilling at 1 token per 3 seconds
+def consume_token(user_id: int):
+    return _consume_bucket(
+        f"rate_limit:user:{user_id}",
+        capacity=20,
+        refill_rate=1 / 3
+    )
+
+
+# Login: 5 requests per IP, refilling at 1 token per minute
+def consume_login_token(ip_address: str):
+    return _consume_bucket(
+        f"rate_limit:login:{ip_address}",
+        capacity=5,
+        refill_rate=1 / 60
+    )
+
+
+# Registration: 10 requests per IP, refilling at 1 token per minute
+def consume_registration_token(ip_address: str):
+    return _consume_bucket(
+        f"rate_limit:register:{ip_address}",
+        capacity=10,
+        refill_rate=1 / 60
+    )

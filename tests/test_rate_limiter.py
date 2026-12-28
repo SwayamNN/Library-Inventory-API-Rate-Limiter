@@ -2,8 +2,8 @@
 import asyncio
 import pytest
 
-from app.rate_limiter.token_bucket import consume_token
 from app.rate_limiter.redis_client import redis_client
+from app.rate_limiter.token_bucket import _consume_bucket
 
 
 @pytest.mark.asyncio
@@ -11,15 +11,13 @@ async def test_100_simultaneous_requests():
     user_id = 999999
     key = f"rate_limit:user:{user_id}"
 
-    # Reset the bucket before testing
     redis_client.delete(key)
 
-    # Run 100 Redis requests concurrently using separate threads
     results = await asyncio.gather(
         *[
             asyncio.to_thread(
-                consume_token,
-                user_id,
+                _consume_bucket,
+                key,
                 20,
                 0
             )
@@ -27,11 +25,10 @@ async def test_100_simultaneous_requests():
         ]
     )
 
-    successful = sum(result["allowed"] for result in results)
-    rejected = 100 - successful
+    allowed = sum(1 for result in results if result["allowed"])
+    rejected = sum(1 for result in results if not result["allowed"])
 
-    print(f"\nSuccessful requests: {successful}")
-    print(f"Rejected requests: {rejected}")
-
-    assert successful == 20
+    assert allowed == 20
     assert rejected == 80
+
+    redis_client.delete(key)

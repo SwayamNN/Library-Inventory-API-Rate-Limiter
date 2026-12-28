@@ -9,7 +9,7 @@ A backend application built using **FastAPI, PostgreSQL, Redis and Docker**. It 
   - Admin
   - Librarian
   - Student
-- Book creation, updating, deletion and searching.
+- Book creation, updating, deletion and listing.
 - Management of multiple physical copies of books.
 - Book borrowing and returning.
 - Borrowing history and record management.
@@ -59,7 +59,7 @@ The application follows a layered architecture:
       Data             State
 ```
 
-### Application layers
+### Application Layers
 
 - **Routers:** Handle HTTP requests, authentication dependencies and response codes.
 - **Services:** Implement business logic and application rules.
@@ -88,7 +88,7 @@ Passwords are hashed before being stored. Public registration automatically assi
 
 The application implements the **Token Bucket algorithm** using Redis.
 
-### Default configuration
+### Default Configuration
 
 | Parameter | Value |
 |---|---:|
@@ -107,28 +107,29 @@ The application implements the **Token Bucket algorithm** using Redis.
 
 Redis executes the bucket operation using an atomic Lua script. This prevents concurrent API instances from independently consuming the same token.
 
-### Failure handling
+### Failure Handling
 
 If Redis becomes unavailable, the application returns HTTP 503 instead of bypassing rate limiting.
 
-This is a fail-closed approach that prevents requests from exceeding the configured limit during a Redis outage.
+This is a **fail-closed** approach that prevents requests from exceeding the configured limit during a Redis outage.
 
 ## 6. Running the Application with Docker
 
 ### Prerequisites
 
-- Docker
-- Docker Compose
 - Git
+- Docker Engine
+- Docker Compose
 
-### Step 1: Clone the repository
+### Step 1: Clone the Repository
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd Library_inventory_API_rate_limiter
+git clone https://github.com/SwayamNN/Library-Inventory-API-Rate-Limiter.git
+
+cd Library-Inventory-API-Rate-Limiter
 ```
 
-### Step 2: Configure environment variables
+### Step 2: Configure Environment Variables
 
 Create a `.env` file in the project root:
 
@@ -146,15 +147,15 @@ JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 ```
 
-Use the same PostgreSQL credentials consistently. Do not commit `.env` to GitHub.
+Use the same PostgreSQL credentials consistently. Use a strong random JWT secret. Do not commit `.env` to GitHub.
 
-### Step 3: Build the containers
+### Step 3: Build the Containers
 
 ```bash
 docker compose build
 ```
 
-### Step 4: Start the application
+### Step 4: Start the Application
 
 ```bash
 docker compose up -d
@@ -168,18 +169,20 @@ This starts:
 - Redis
 - Database migration service
 
-### Step 5: Verify containers
+### Step 5: Verify Containers
 
 ```bash
 docker compose ps
 ```
 
-### Step 6: Access Swagger documentation
+### Step 6: Access Swagger Documentation
 
 - API Instance 1: http://localhost:8000/docs
 - API Instance 2: http://localhost:8001/docs
 
-### Stop the application
+Register a user through the API before accessing protected endpoints. Public registration assigns the Student role. Admin and Librarian roles must be provisioned separately.
+
+### Stop the Application
 
 ```bash
 docker compose down
@@ -187,7 +190,109 @@ docker compose down
 
 PostgreSQL data is retained in the named Docker volume.
 
+To remove the database volume as well:
+
+```bash
+docker compose down -v
+```
+
+**Warning:** This permanently deletes the persisted PostgreSQL data.
+
 ## 7. Running Automated Tests
 
-Install dependencies:
+Run the tests after starting the Docker Compose services.
 
+### Test 1: Token Bucket Concurrency
+
+This test sends 100 concurrent requests with a bucket capacity of 20 and no refill during the test.
+
+Expected result:
+
+- 20 accepted requests
+- 80 rejected requests
+
+Run:
+
+```bash
+docker compose exec api1 pytest -q tests/test_rate_limiter.py
+```
+
+### Test 2: Rate Limiting Across Two API Instances
+
+Register a user through the API documentation:
+
+- http://localhost:8000/docs
+
+Set the credentials of the registered account in your terminal:
+
+```bash
+read -r -p "Email: " TEST_EMAIL
+read -r -s -p "Password: " TEST_PASSWORD
+echo
+```
+
+Run the integration test inside the API container:
+
+```bash
+docker compose exec \
+  -e TEST_EMAIL="$TEST_EMAIL" \
+  -e TEST_PASSWORD="$TEST_PASSWORD" \
+  api1 python -m pytest -v tests/test_two_instances.py
+```
+
+Clear the credentials from the current shell:
+
+```bash
+unset TEST_EMAIL TEST_PASSWORD
+```
+
+The test sends 100 concurrent requests across two API instances.
+
+Expected result:
+
+- 20 successful requests.
+- 80 HTTP 429 responses.
+- `Retry-After` header present in rejected responses.
+
+Both API instances and Redis must be running.
+## 8. Repository Structure
+
+```text
+Library-Inventory-API-Rate-Limiter/
+│
+├── app/
+│   ├── core/
+│   ├── crud/
+│   ├── database/
+│   ├── models/
+│   ├── rate_limiter/
+│   ├── routers/
+│   ├── schemas/
+│   └── services/
+│
+├── migrations/
+│   └── versions/
+│
+├── tests/
+│   ├── test_rate_limiter.py
+│   └── test_two_instances.py
+│
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── alembic.ini
+├── README.md
+├── CRASH_ANALYSIS.md
+├── .dockerignore
+└── .gitignore
+```
+
+## 9. Failure Analysis
+
+Refer to [CRASH_ANALYSIS.md](CRASH_ANALYSIS.md) for the discussion of:
+
+- Server crashes during request processing.
+- Database transaction behaviour.
+- Redis rate-limit processing.
+- Failure handling and recovery.
+- Possible reliability improvements.

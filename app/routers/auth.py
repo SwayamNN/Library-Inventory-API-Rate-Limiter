@@ -13,8 +13,13 @@ from app.schemas.user import (
     TokenResponse
 )
 
+from app.rate_limiter.limiter import (
+    rate_limit,
+    login_rate_limit,
+    registration_rate_limit
+)
+
 from app.services import auth_service
-from app.rate_limiter.limiter import rate_limit
 
 
 router = APIRouter(
@@ -23,11 +28,12 @@ router = APIRouter(
 )
 
 
-# 1. Register user: No authenticated-user rate limiter
+# 1. Register user: IP-based rate limiting
 @router.post(
     "/register",
     response_model=UserResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(registration_rate_limit)]
 )
 def register(
     user_data: UserCreate,
@@ -48,10 +54,11 @@ def register(
         )
 
 
-# 2. Login user: No authenticated-user rate limiter
+# 2. Login user: IP-based rate limiting
 @router.post(
     "/login",
-    response_model=TokenResponse
+    response_model=TokenResponse,
+    dependencies=[Depends(login_rate_limit)]
 )
 def login(
     user_data: UserLogin,
@@ -72,7 +79,7 @@ def login(
         )
 
 
-# 3. Get personal profile: Authenticated user + Rate limiting
+# 3. Get personal profile: Authenticated-user rate limiting
 @router.get(
     "/me",
     dependencies=[Depends(rate_limit)]

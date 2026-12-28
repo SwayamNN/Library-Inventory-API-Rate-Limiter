@@ -2,4 +2,9 @@
 .env
 __pycache__/
 .pytest_cache/
-*.pyc.vscode/
+*.pyc
+
+# Local development files
+.vscode/
+test_db.py
+test_redis.py

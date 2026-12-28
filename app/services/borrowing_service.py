@@ -40,8 +40,13 @@ def borrow_book(db: Session, user_id: int, book_id: int):
         raise
 
 
-def return_book(db: Session, user_id: int, record_id: int):
 
+def return_book(
+    db: Session,
+    user_id: int,
+    record_id: int,
+    can_return_any: bool = False
+):
     try:
         record = borrowing_crud.get_borrow_record_for_update(
             db, record_id
@@ -50,7 +55,7 @@ def return_book(db: Session, user_id: int, record_id: int):
         if not record:
             raise ValueError("Borrowing record not found")
 
-        if record.user_id != user_id:
+        if not can_return_any and record.user_id != user_id:
             raise PermissionError(
                 "You cannot return another user's book"
             )
@@ -76,7 +81,6 @@ def return_book(db: Session, user_id: int, record_id: int):
     except Exception:
         db.rollback()
         raise
-
 
 def get_my_borrow_records(db: Session, user_id: int):
     return borrowing_crud.get_user_borrow_records(

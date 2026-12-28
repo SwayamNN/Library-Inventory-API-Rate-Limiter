@@ -1,12 +1,14 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
 from app.core.dependencies import get_current_user, require_roles
 from app.models.user import User
+from app.models.role import Role
+from app.models.user_role import UserRole
 from app.rate_limiter.limiter import rate_limit
-
 from app.schemas.borrowing import BorrowRecordResponse
 from app.services import borrowing_service
 
@@ -17,7 +19,7 @@ router = APIRouter(
 )
 
 
-# 1. Borrow a book: Authenticated users
+# 1. Borrow a book: Student, Librarian and Admin
 @router.post(
     "/borrow/{book_id}",
     response_model=BorrowRecordResponse,
@@ -49,7 +51,7 @@ def borrow_book(
         )
 
 
-# 2. Return a book: Authenticated users
+# 2. Return a book: Student, Librarian and Admin
 @router.post(
     "/return/{record_id}",
     response_model=BorrowRecordResponse,
@@ -62,11 +64,24 @@ def return_book(
         require_roles("Student", "Librarian", "Admin")
     )
 ):
+    # Get the current user's roles
+    roles = db.execute(
+        select(Role.name)
+        .join(UserRole, UserRole.role_id == Role.id)
+        .where(UserRole.user_id == current_user.id)
+    ).scalars().all()
+
+    # Only Admin and Librarian can return books for other users
+    can_return_any = (
+        "Admin" in roles or "Librarian" in roles
+    )
+
     try:
         return borrowing_service.return_book(
             db,
             current_user.id,
-            record_id
+            record_id,
+            can_return_any
         )
 
     except PermissionError as e:
