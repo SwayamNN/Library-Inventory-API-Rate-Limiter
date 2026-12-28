@@ -1,3 +1,12 @@
+## Project Scope
+
+This project currently focuses exclusively on backend development. It provides RESTful APIs for library management, authentication, role-based access control, and Redis-based rate limiting.
+
+**Note:** A frontend interface has not been developed. All API functionalities can be accessed and tested through FastAPI's Swagger UI at `/docs`.
+
+
+
+
 # Library Inventory & Management System
 
 A backend application built using **FastAPI, PostgreSQL, Redis and Docker**. It provides library inventory management, user authentication, role-based access control, book borrowing and returning, and a distributed API rate limiter using the Token Bucket algorithm.
