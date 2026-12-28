@@ -1,0 +1,26 @@
+
+fastapi
+uvicorn[standard]
+
+# Database
+sqlalchemy
+psycopg[binary]
+alembic
+
+# Redis
+redis
+
+# Authentication and security
+pyjwt
+pwdlib[argon2]
+python-multipart
+email-validator
+
+# Configuration
+pydantic-settings
+
+# Testing
+pytest
+httpx
+python-dotenv
+pytest-asyncio
